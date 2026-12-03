@@ -157,14 +157,13 @@
             white-space: nowrap;
         }
 
-        /* Функциональный блок — кнопка и текст */
+        /* Функциональный блок — кнопка */
         .action-zone {
             display: flex;
             flex-wrap: wrap;
             gap: 3rem;
-            align-items: flex-start;
+            align-items: center;
             margin-bottom: 5rem;
-            justify-content: space-between;
         }
 
         .btn {
@@ -185,33 +184,34 @@
             line-height: 1;
             box-shadow: 6px 6px 0 rgba(0,0,0,0.15);
             font-family: inherit;
+            min-width: 320px;
+            justify-content: center;
         }
 
-        .btn:hover {
+        .btn:hover:not(:disabled) {
             background: #fff;
             color: #000;
             transform: translate(-3px, -3px);
             box-shadow: 10px 10px 0 #000;
         }
 
-        .btn:active {
+        .btn:active:not(:disabled) {
             transform: translate(2px, 2px);
             box-shadow: 2px 2px 0 #000;
+        }
+
+        .btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            box-shadow: none;
         }
 
         .btn-icon {
             font-size: 1.8rem;
             line-height: 1;
-        }
-
-        .counter {
-            font-size: 1rem;
-            font-weight: 500;
-            text-transform: uppercase;
-            letter-spacing: 0.06em;
-            color: #000;
-            opacity: 0.6;
-            align-self: center;
+            display: inline-block;
+            width: 1.2em;
+            text-align: center;
         }
 
         /* Подвал */
@@ -270,6 +270,7 @@
                 padding: 1.2rem 2.2rem;
                 font-size: 1.1rem;
                 width: 100%;
+                min-width: 0;
                 justify-content: center;
             }
         }
@@ -336,12 +337,12 @@
             </div>
         </section>
 
-        <!-- Кнопка + счётчик -->
+        <!-- Кнопка play/pause -->
         <div class="action-zone">
-            <button class="btn" id="playBtn">
-                <span class="btn-icon">▶</span> ВКЛЮЧИТЬ ЗВУК
+            <button class="btn" id="playBtn" aria-label="Слушать">
+                <span class="btn-icon" id="btnIcon">▶</span>
+                <span id="btnLabel">СЛУШАТЬ</span>
             </button>
-            <div class="counter" id="counter">0 прослушиваний</div>
         </div>
 
         <footer>
@@ -356,57 +357,67 @@
             audio.loop = false;
 
             const playBtn = document.getElementById('playBtn');
-            const counterEl = document.getElementById('counter');
-
-            let playCount = 0;
-            let audioReady = false;
+            const btnIcon = document.getElementById('btnIcon');
+            const btnLabel = document.getElementById('btnLabel');
 
             // Проверяем, что файл существует и может воспроизводиться
             audio.addEventListener('canplaythrough', function() {
-                audioReady = true;
                 playBtn.disabled = false;
             });
 
             // Если файл не найден или не поддерживается — сообщаем пользователю
             audio.addEventListener('error', function() {
-                audioReady = false;
                 playBtn.disabled = true;
-                playBtn.textContent = 'ЗВУК НЕДОСТУПЕН';
-                counterEl.textContent = 'звук не найден';
+                btnIcon.textContent = '✕';
+                btnLabel.textContent = 'ЗВУК НЕДОСТУПЕН';
                 console.warn('Ошибка загрузки .mp3.');
             });
 
             // Изначально кнопка активна, но если файл не загрузится — отключим
             playBtn.disabled = false;
 
+            // Переключение play/pause
             playBtn.addEventListener('click', function() {
-                if (!audioReady) {
-                    // На случай, если canplaythrough ещё не сработал, но файл есть
-                    // Пробуем воспроизвести — если ошибка, обработчик error всё сделает
+                if (audio.paused) {
+                    // Запускаем (или продолжаем с текущей позиции)
+                    const playPromise = audio.play();
+                    if (playPromise !== undefined) {
+                        playPromise.catch(function(err) {
+                            // Браузер заблокировал воспроизведение или файл битый
+                            console.warn('Не удалось воспроизвести аудио:', err);
+                            playBtn.disabled = true;
+                            btnIcon.textContent = '✕';
+                            btnLabel.textContent = 'ЗВУК НЕДОСТУПЕН';
+                        });
+                    }
+                } else {
+                    // Пауза — позиция сохраняется
+                    audio.pause();
                 }
+            });
 
-                // Сброс и запуск аудио
-                audio.currentTime = 0;
-                const playPromise = audio.play();
+            // Синхронизируем кнопку с состоянием аудио
+            audio.addEventListener('play', function() {
+                btnIcon.textContent = '⏸';
+                btnLabel.textContent = 'ПАУЗА';
+                playBtn.setAttribute('aria-label', 'Пауза');
+            });
 
-                if (playPromise !== undefined) {
-                    playPromise.catch(function(err) {
-                        // Браузер заблокировал воспроизведение или файл битый
-                        console.warn('Не удалось воспроизвести аудио:', err);
-                        audioReady = false;
-                        playBtn.disabled = true;
-                        playBtn.textContent = 'ЗВУК НЕДОСТУПЕН';
-                        counterEl.textContent = 'Проверь .mp3';
-                    });
-                }
+            audio.addEventListener('pause', function() {
+                btnIcon.textContent = '▶';
+                btnLabel.textContent = 'СЛУШАТЬ';
+                playBtn.setAttribute('aria-label', 'Слушать');
+            });
 
-                // Увеличиваем счётчик
-                playCount++;
-                counterEl.textContent = playCount + ' прослушиван' +
-                    (playCount % 10 === 1 && playCount % 100 !== 11 ? 'ие' :
-                     (playCount % 10 >= 2 && playCount % 10 <= 4 && (playCount % 100 < 10 || playCount % 100 >= 20) ? 'ия' : 'ий'));
+            // Когда трек закончился — кнопка возвращается в исходное состояние
+            audio.addEventListener('ended', function() {
+                btnIcon.textContent = '▶';
+                btnLabel.textContent = 'СЛУШАТЬ';
+                playBtn.setAttribute('aria-label', 'Слушать');
+            });
 
-                // Визуальный отклик
+            // Визуальный отклик
+            playBtn.addEventListener('click', function() {
                 playBtn.style.transform = 'scale(0.96)';
                 setTimeout(function() { playBtn.style.transform = ''; }, 100);
             });
